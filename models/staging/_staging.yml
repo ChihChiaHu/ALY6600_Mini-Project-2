@@ -1,0 +1,102 @@
+version: 2
+
+models:
+  - name: stg_accounts
+    description: One row per CloudDesk account.
+    columns:
+      - name: account_id
+        description: >
+          TEST unique + not_null. account_id is the key that connects every other
+          table (subscriptions, users, tickets) to an account. A duplicate would make
+          each ticket and subscription join twice in dim_account, doubling active_mrr
+          and ticket counts for that account. A null would leave its tickets with no
+          industry or region in any breakdown.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_subscriptions
+    description: One row per subscription. mrr = 99999 placeholders are set to null.
+    columns:
+      - name: subscription_id
+        description: >
+          TEST unique + not_null. This is the unique_key of snap_subscriptions. If it
+          were duplicated or null, the snapshot could not tell which version belongs to
+          which subscription, and the change history would be wrong.
+        data_tests:
+          - unique
+          - not_null
+      - name: status
+        description: >
+          TEST accepted_values. The raw data mixes 'active' and 'Active', which staging
+          fixes with lower(). int_account_subscriptions counts subscriptions with
+          status = 'active' exactly. If a new value slipped in (for example 'Cancelled'
+          or 'paused'), those subscriptions would be counted as neither active nor
+          churned, so active_mrr and churn counts in dim_account would be understated
+          with no error.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['active', 'churned']
+      - name: account_id
+        description: >
+          TEST relationships to stg_accounts. A subscription pointing to an account
+          that does not exist would be dropped from dim_account, so total MRR by
+          industry or region would not add up to company-wide MRR.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+
+  - name: stg_users
+    description: One row per user, with email and role lowercased.
+    columns:
+      - name: user_id
+        description: >
+          TEST unique + not_null. user_id is the grain of this model. A duplicate would
+          overcount total_users per account in dim_account, which makes seat usage look
+          higher than it really is.
+        data_tests:
+          - unique
+          - not_null
+      - name: email
+        description: >
+          TEST unique. Email is how a real person logs in, so one email should belong to
+          one user. If the same email appeared twice (for example after lowercasing),
+          the same person would be counted as two users, and any account matching or
+          deduplication logic based on email would break.
+        data_tests:
+          - unique
+      - name: role
+        description: >
+          TEST accepted_values. The raw data mixes 'admin' and 'Admin'. Any analysis of
+          admins per account filters on role = 'admin', so an unexpected value would
+          silently drop those users from that count.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['admin', 'member', 'viewer']
+
+  - name: stg_tickets
+    description: One row per support ticket, with priority and status lowercased.
+    columns:
+      - name: priority
+        description: >
+          TEST accepted_values. Raw priority mixes 'High', 'high' and 'URGENT'. Reports
+          on resolution time by priority group by this column. Without consistent
+          values, 'High' and 'high' would show up as two separate groups and each
+          average resolution time would be misleading.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['low', 'medium', 'high', 'urgent']
+      - name: status
+        description: >
+          TEST accepted_values. is_open in the intermediate model depends on status =
+          'open'. Raw data mixes 'closed' and 'Closed'. A new status like 'pending'
+          would be treated as not open, so the open ticket backlog would be undercounted.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['open', 'closed', 'resolved']

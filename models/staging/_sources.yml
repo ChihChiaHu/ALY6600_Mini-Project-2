@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: clouddesk
+    schema: main_raw
+    description: Raw CloudDesk SaaS tables loaded from CSV with dbt seed.
+    tables:
+      - name: accounts
+      - name: subscriptions
+      - name: users
+      - name: tickets

@@ -1,0 +1,21 @@
+name: 'clouddesk_dbt'
+version: '1.0.0'
+profile: 'clouddesk_dbt'
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+
+seeds:
+  clouddesk_dbt:
+    +schema: raw
+
+models:
+  clouddesk_dbt:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

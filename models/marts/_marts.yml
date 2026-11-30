@@ -1,0 +1,60 @@
+version: 2
+
+models:
+  - name: fct_tickets
+    description: Fact table, one row per support ticket.
+    columns:
+      - name: ticket_id
+        description: >
+          TEST unique + not_null. ticket_id defines the grain (one row per ticket). A
+          duplicate would double count that ticket in ticket volume and pull the
+          average resolution time toward that ticket.
+        data_tests:
+          - unique
+          - not_null
+      - name: account_id
+        description: >
+          TEST relationships to dim_account. Every ticket must belong to a known
+          account. An orphan ticket would still count in total ticket volume but would
+          disappear from any report by industry or region, so the breakdowns would not
+          match the total.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: opened_date
+        description: >
+          TEST relationships to dim_date. Ticket trends by month or weekday join to
+          dim_date on this column. If a date were missing from dim_date, those tickets
+          would drop out of time-based reports.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+
+  - name: dim_account
+    description: Dimension table, one row per account with subscription and user summary.
+    columns:
+      - name: account_id
+        description: >
+          TEST unique + not_null. This is the primary key fct_tickets points to. If it
+          were not unique, joining tickets to accounts would duplicate ticket rows and
+          inflate every ticket metric by account.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_date
+    description: Date dimension covering every day from the first ticket to the last close.
+    columns:
+      - name: date_day
+        description: >
+          TEST unique + not_null. One row per day is what makes dim_date safe to join.
+          A duplicated day would duplicate every ticket opened on that day.
+        data_tests:
+          - unique
+          - not_null
